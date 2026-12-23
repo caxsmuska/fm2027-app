@@ -1,0 +1,1774 @@
+<!DOCTYPE html>
+<html lang="ms" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>FM 2027 Coach & GPX Tracker</title>
+
+  <!-- PWA & iPhone Standalone Meta Tags -->
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="FM 2027" />
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+
+  <!-- Tailwind CSS & Leaflet Map -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <style>
+    :root {
+      --sat: env(safe-area-inset-top, 0px);
+      --sab: env(safe-area-inset-bottom, 0px);
+    }
+    body {
+      background-color: #020617;
+      color: #f8fafc;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      padding-top: var(--sat);
+      padding-bottom: calc(84px + var(--sab));
+    }
+    .bottom-nav {
+      padding-bottom: max(10px, var(--sab));
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    #map { height: 220px; width: 100%; border-radius: 0.75rem; z-index: 10; }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-emerald-500/30">
+
+  <!-- Top App Bar -->
+  <header class="sticky top-0 z-30 bg-slate-950/90 backdrop-blur-md border-b border-slate-800/80 px-4 py-3">
+    <div class="max-w-md mx-auto flex items-center justify-between gap-2">
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+          <h1 class="text-base font-bold tracking-tight text-white">FM 2027 Coach</h1>
+        </div>
+        <p class="text-[11px] text-slate-400">Race Day: Sabtu, 1 Mei 2027 • COT 8 Jam</p>
+      </div>
+
+      <button onclick="openSettingsModal()" id="syncBadgeBtn"
+        class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-slate-900 border border-slate-700/80 text-slate-300 active:scale-95 transition">
+        <span id="syncDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+        <span id="syncLabel">Setup GAS</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Content Container -->
+  <main class="max-w-md mx-auto px-4 pt-4 space-y-4">
+
+    <!-- TAB 1: DASHBOARD -->
+    <section id="tab-dashboard" class="space-y-4">
+      <!-- Hero Program Summary Card -->
+      <div class="rounded-2xl bg-gradient-to-br from-emerald-950/90 via-slate-900 to-slate-900 border border-emerald-500/30 p-4 shadow-lg">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <span class="text-[10px] uppercase tracking-wider font-semibold text-emerald-400">Keseluruhan Program FM 2027</span>
+            <h2 class="text-lg font-bold text-white mt-0.5">3 Jan – 1 Mei 2027</h2>
+          </div>
+          <div class="text-right bg-slate-950/70 border border-slate-800 px-3 py-1.5 rounded-xl">
+            <div id="countdownDays" class="text-lg font-extrabold text-emerald-400 leading-none">--</div>
+            <div class="text-[10px] text-slate-400 mt-0.5">hari ke FM</div>
+          </div>
+        </div>
+
+        <ul class="mt-3 space-y-1.5 text-xs text-slate-300 leading-relaxed">
+          <li class="flex gap-2"><span class="text-emerald-400">•</span><span>Bina endurance berperingkat Jan–Mac, pulihkan &amp; taper pada April, kaki segar pada 1 Mei.</span></li>
+          <li class="flex gap-2"><span class="text-emerald-400">•</span><span>Strategi utama <strong>Run-Walk 5:1</strong> dari kilometer pertama (COT 8 jam).</span></li>
+        </ul>
+      </div>
+
+      <!-- KPI Grid -->
+      <div class="grid grid-cols-3 gap-2.5">
+        <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-3">
+          <div class="text-[11px] text-slate-400">Sesi Siap</div>
+          <div id="statSessions" class="text-lg font-bold text-white mt-0.5">0/49</div>
+          <div id="statPct" class="text-[10px] text-emerald-400">0% selesai</div>
+        </div>
+        <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-3">
+          <div class="text-[11px] text-slate-400">Jumlah KM</div>
+          <div id="statActualKm" class="text-lg font-bold text-sky-400 mt-0.5">0.0</div>
+          <div class="text-[10px] text-slate-400">km direkod</div>
+        </div>
+        <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-3">
+          <div class="text-[11px] text-slate-400">Peak Sasaran</div>
+          <div class="text-lg font-bold text-amber-400 mt-0.5">30 km</div>
+          <div class="text-[10px] text-slate-400">28 Mac 2027</div>
+        </div>
+      </div>
+
+      <!-- Next Run Card -->
+      <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold text-slate-400">Sesi Latihan Seterusnya</span>
+          <button onclick="openAddDayModal()" class="text-xs font-semibold text-emerald-400 hover:text-emerald-300">+ Tambah Hari Larian</button>
+        </div>
+        <div id="nextSessionBox" class="mt-2.5"></div>
+      </div>
+
+      <!-- Long Run Progression Chart -->
+      <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h3 class="text-sm font-bold text-white">Progres Sasaran Long Run</h3>
+            <p class="text-[11px] text-slate-400">Januari hingga Race Day 42.195 km</p>
+          </div>
+          <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Run-Walk 5:1</span>
+        </div>
+        <div id="longRunChart" class="flex items-end gap-1.5 h-32 pt-4 overflow-x-auto no-scrollbar"></div>
+      </div>
+    </section>
+
+    <!-- TAB 2: TRAINING PLAN -->
+    <section id="tab-plan" class="hidden space-y-3">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <h2 class="text-base font-bold text-white">Jadual Latihan</h2>
+          <p class="text-[11px] text-slate-400">Hanya hari larian dipaparkan (tiada hari rehat)</p>
+        </div>
+        <button onclick="openAddDayModal()"
+          class="px-3 py-2 rounded-xl bg-emerald-500 text-slate-950 font-bold text-xs shadow active:scale-95 transition">
+          + Tambah Hari Larian
+        </button>
+      </div>
+
+      <!-- Phase Filter Pills -->
+      <div id="phaseFilterBar" class="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
+        <button onclick="setPhaseFilter(0)" data-phase="0" class="phase-pill px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap bg-emerald-500 text-slate-950">Semua</button>
+        <button onclick="setPhaseFilter(1)" data-phase="1" class="phase-pill px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap bg-slate-900 text-slate-300 border border-slate-800">1. Jan (Base)</button>
+        <button onclick="setPhaseFilter(2)" data-phase="2" class="phase-pill px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap bg-slate-900 text-slate-300 border border-slate-800">2. Feb (Ramadan)</button>
+        <button onclick="setPhaseFilter(3)" data-phase="3" class="phase-pill px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap bg-slate-900 text-slate-300 border border-slate-800">3. Mac (Peak 30k)</button>
+        <button onclick="setPhaseFilter(4)" data-phase="4" class="phase-pill px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap bg-slate-900 text-slate-300 border border-slate-800">4. Apr (Taper)</button>
+        <button onclick="setPhaseFilter(5)" data-phase="5" class="phase-pill px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap bg-slate-900 text-slate-300 border border-slate-800">5. Race Week</button>
+      </div>
+
+      <!-- Phase Focus Banner -->
+      <div id="phaseFocusNote" class="hidden rounded-xl bg-slate-900/90 border border-slate-800 p-3 text-xs text-slate-300"></div>
+
+      <!-- Sessions List -->
+      <div id="planList" class="space-y-2.5"></div>
+    </section>
+
+    <!-- TAB 3: GPX COACH -->
+    <section id="tab-coach" class="hidden space-y-4">
+      <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-3">
+        <div>
+          <h2 class="text-base font-bold text-white">Analisis GPX &amp; AI Coach</h2>
+          <p class="text-[11px] text-slate-400">Muat naik fail .gpx dari jam / Files iPhone. Jika tarikh GPX tiada dalam jadual, hari baharu ditambah secara automatik.</p>
+        </div>
+
+        <!-- Session Selector Mode -->
+        <div class="space-y-2">
+          <label class="block text-xs font-medium text-slate-300">Padankan Dengan Sesi Latihan</label>
+          <select id="gpxSessionSelect" onchange="onGpxSessionSelectChange()"
+            class="w-full rounded-xl bg-slate-950 border border-slate-800 px-3 py-2.5 text-xs text-white focus:outline-none focus:border-emerald-500">
+          </select>
+        </div>
+
+        <!-- Auto-detected / Custom New Date Box -->
+        <div id="gpxNewDateBox" class="hidden rounded-xl bg-emerald-950/40 border border-emerald-500/30 p-3 space-y-2">
+          <div class="text-xs font-semibold text-emerald-300">Tarikh Baru (Tiada Dalam Jadual Asal)</div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="text-[10px] text-slate-400">Tarikh Larian</label>
+              <input type="date" id="gpxCustomDate" min="2027-01-01" max="2027-05-05"
+                class="w-full mt-0.5 rounded-lg bg-slate-950 border border-slate-800 px-2.5 py-1.5 text-xs text-white" />
+            </div>
+            <div>
+              <label class="text-[10px] text-slate-400">Jenis Larian</label>
+              <select id="gpxCustomType"
+                class="w-full mt-0.5 rounded-lg bg-slate-950 border border-slate-800 px-2.5 py-1.5 text-xs text-white">
+                <option value="Easy run (Tambahan)">Easy run (Tambahan)</option>
+                <option value="Shakeout / Recovery">Shakeout / Recovery</option>
+                <option value="Long run">Long run</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- File Upload Dropzone -->
+        <label class="flex flex-col items-center justify-center border-2 border-dashed border-slate-700 hover:border-emerald-500/60 rounded-2xl p-5 bg-slate-950/60 cursor-pointer transition">
+          <svg class="w-7 h-7 text-emerald-400 mb-1.5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 16V4m0 0l-4 4m4-4l4 4M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2" />
+          </svg>
+          <span class="text-xs font-semibold text-white">Pilih Fail .GPX dari iPhone Files</span>
+          <span id="gpxFileName" class="text-[11px] text-slate-400 mt-0.5">Menyokong Garmin, Coros, Strava, Apple Watch (HealthFit/WorkOutDoors)</span>
+          <input type="file" id="gpxFileInput" accept=".gpx,.xml,application/gpx+xml,text/xml,application/xml,application/octet-stream" class="hidden" onchange="handleGpxFile(event)" />
+        </label>
+
+        <!-- Quick Demo Sample Buttons -->
+        <div>
+          <div class="text-[10px] uppercase tracking-wider text-slate-400 mb-1.5">Atau Uji Terus Dengan Sampel GPX:</div>
+          <div class="grid grid-cols-3 gap-1.5">
+            <button onclick="loadSampleGpx('lr18')" class="px-2 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-800 text-[11px] text-slate-200 font-medium border border-slate-700/70">Sampel 18 km<br><span class="text-[10px] text-slate-400">31 Jan</span></button>
+            <button onclick="loadSampleGpx('peak30')" class="px-2 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-800 text-[11px] text-amber-300 font-medium border border-amber-500/30">Peak 30 km<br><span class="text-[10px] text-slate-400">28 Mac</span></button>
+            <button onclick="loadSampleGpx('extra')" class="px-2 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-800 text-[11px] text-emerald-300 font-medium border border-emerald-500/30">Hari Baru 4.5k<br><span class="text-[10px] text-slate-400">9 Jan (Auto)</span></button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Parsed GPX Result Preview & AI Coach -->
+      <div id="gpxResultSection" class="hidden space-y-3">
+        <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold text-white">Ringkasan Data GPX</h3>
+            <span id="gpxDateBadge" class="text-[11px] px-2.5 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30"></span>
+          </div>
+
+          <div id="map"></div>
+
+          <div class="grid grid-cols-3 gap-2 text-center">
+            <div class="bg-slate-950 rounded-xl p-2.5 border border-slate-800">
+              <div class="text-[10px] text-slate-400">Jarak</div>
+              <div id="mDist" class="text-sm font-bold text-white">--</div>
+            </div>
+            <div class="bg-slate-950 rounded-xl p-2.5 border border-slate-800">
+              <div class="text-[10px] text-slate-400">Masa</div>
+              <div id="mDur" class="text-sm font-bold text-white">--</div>
+            </div>
+            <div class="bg-slate-950 rounded-xl p-2.5 border border-slate-800">
+              <div class="text-[10px] text-slate-400">Purata Pace</div>
+              <div id="mPace" class="text-sm font-bold text-emerald-400">--</div>
+            </div>
+            <div class="bg-slate-950 rounded-xl p-2.5 border border-slate-800">
+              <div class="text-[10px] text-slate-400">Purata / Max HR</div>
+              <div id="mHr" class="text-sm font-bold text-rose-400">--</div>
+            </div>
+            <div class="bg-slate-950 rounded-xl p-2.5 border border-slate-800">
+              <div class="text-[10px] text-slate-400">HR Drift</div>
+              <div id="mDrift" class="text-sm font-bold text-amber-400">--</div>
+            </div>
+            <div class="bg-slate-950 rounded-xl p-2.5 border border-slate-800">
+              <div class="text-[10px] text-slate-400">Pola 5:1</div>
+              <div id="mRunWalk" class="text-xs font-bold text-sky-400 mt-0.5">--</div>
+            </div>
+          </div>
+
+          <!-- Splits Collapsible -->
+          <details class="bg-slate-950 rounded-xl border border-slate-800 p-3">
+            <summary class="text-xs font-semibold text-slate-300 cursor-pointer">Lihat Split Setiap Kilometer</summary>
+            <div id="splitsTableWrap" class="mt-2 max-h-52 overflow-y-auto text-xs"></div>
+          </details>
+
+          <button id="analyzeBtn" onclick="analyzeAndSaveCurrentGpx()"
+            class="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs shadow-lg active:scale-98 transition">
+            Analisis Bersama AI Coach &amp; Simpan ke Cloud
+          </button>
+        </div>
+
+        <!-- Coach Output Box -->
+        <div id="coachOutputCard" class="hidden bg-gradient-to-b from-slate-900 to-slate-950 border border-emerald-500/40 rounded-2xl p-4 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-emerald-400">Ulasan AI Coach FM 2027</span>
+            <span id="coachSourceBadge" class="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">Gemini / GAS</span>
+          </div>
+          <div id="coachOutputText" class="text-xs text-slate-200 whitespace-pre-line leading-relaxed"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: PANDUAN PROGRAM -->
+    <section id="tab-guide" class="hidden space-y-3">
+      <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-3">
+        <h2 class="text-base font-bold text-white">Panduan Sepanjang Program</h2>
+        <div class="space-y-2.5 text-xs text-slate-300 leading-relaxed">
+          <div class="p-3 rounded-xl bg-slate-950 border border-slate-800">
+            <div class="font-bold text-emerald-400 mb-0.5">1. Strategi Larian (Run-Walk 5:1)</div>
+            Kekalkan lari 5 minit : jalan pantas 1 minit sejak kilometer pertama. Jangan tunggu terlalu penat baru berjalan.
+          </div>
+          <div class="p-3 rounded-xl bg-slate-950 border border-slate-800">
+            <div class="font-bold text-sky-400 mb-0.5">2. Heart Rate &amp; Effort</div>
+            Easy run pada tahap boleh bercakap dalam ayat penuh. Long run utamakan ketekalan, elakkan kerap masuk Z4–Z5.
+          </div>
+          <div class="p-3 rounded-xl bg-slate-950 border border-slate-800">
+            <div class="font-bold text-amber-400 mb-0.5">3. Strength Training</div>
+            Gym ~2 kali seminggu (30–40 minit): kaki, glutes, hamstring, calf &amp; core. Kurangkan beban apabila long run semakin jauh dan hentikan beban kaki berat pada minggu akhir April.
+          </div>
+          <div class="p-3 rounded-xl bg-slate-950 border border-slate-800">
+            <div class="font-bold text-rose-400 mb-0.5">4. Fueling &amp; Ujian 30 km (28 Mac)</div>
+            Sasarkan 30–60 g karbohidrat sejam semasa long run. Sesi 30 km pada 28 Mac menguji 3 perkara: ketahanan kaki selepas 20 km, pengurusan tenaga/gel/elektrolit, dan disiplin 5:1 ketika badan mula letih.
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- MODAL 1: TAMBAH HARI LARIAN BARU -->
+  <div id="addDayModal" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center">
+    <div class="w-full max-w-md bg-slate-900 border-t sm:border border-slate-700 rounded-t-3xl sm:rounded-2xl p-5 space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-bold text-white">+ Tambah Hari Larian</h3>
+        <button onclick="closeAddDayModal()" class="text-slate-400 text-sm px-2">✕</button>
+      </div>
+      <p class="text-[11px] text-slate-400">Gunakan borang ini jika anda membuat larian pada tarikh yang tiada dalam jadual asal.</p>
+      <div class="space-y-2.5">
+        <div>
+          <label class="text-xs text-slate-300">Tarikh Larian</label>
+          <input type="date" id="newDayDate" value="2027-01-09" min="2027-01-01" max="2027-05-05"
+            class="w-full mt-1 rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-xs text-white" />
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="text-xs text-slate-300">Jenis Larian</label>
+            <select id="newDayType" class="w-full mt-1 rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-xs text-white">
+              <option value="Easy run">Easy run</option>
+              <option value="Shakeout / Recovery">Shakeout / Recovery</option>
+              <option value="Long run">Long run</option>
+            </select>
+          </div>
+          <div>
+            <label class="text-xs text-slate-300">Sasaran Jarak / Masa</label>
+            <input type="text" id="newDayTarget" placeholder="cth: 4 km atau 30 minit" value="4 km"
+              class="w-full mt-1 rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-xs text-white" />
+          </div>
+        </div>
+      </div>
+      <div class="flex gap-2 pt-2">
+        <button onclick="closeAddDayModal()" class="flex-1 py-2.5 rounded-xl bg-slate-800 text-xs font-semibold text-slate-300">Batal</button>
+        <button onclick="saveNewRunDay()" class="flex-1 py-2.5 rounded-xl bg-emerald-500 text-xs font-bold text-slate-950">Simpan Hari Larian</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 2: TETAPAN CLOUD SYNC GOOGLE APPS SCRIPT -->
+  <div id="settingsModal" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center">
+    <div class="w-full max-w-md bg-slate-900 border-t sm:border border-slate-700 rounded-t-3xl sm:rounded-2xl p-5 space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-bold text-white">Sambungan Backend Google Apps Script</h3>
+        <button onclick="closeSettingsModal()" class="text-slate-400 text-sm px-2">✕</button>
+      </div>
+      <p class="text-[11px] text-slate-400 leading-relaxed">
+        Tampal <strong>Web App URL</strong> (berakhir dengan <code>/exec</code>) daripada deployment Google Apps Script anda untuk menyimpan jadual, log GPX &amp; analisis Gemini AI Coach ke dalam Google Sheets.
+      </p>
+      <div class="space-y-2.5">
+        <div>
+          <label class="text-xs text-slate-300">Google Apps Script Web App URL</label>
+          <input type="url" id="gasUrlInput" placeholder="https://script.google.com/macros/s/.../exec"
+            class="w-full mt-1 rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-xs text-white" />
+        </div>
+        <div>
+          <label class="text-xs text-slate-300">APP_SECRET (Pilihan — jika diset dalam Script Properties)</label>
+          <input type="password" id="gasSecretInput" placeholder="Kosongkan jika tiada"
+            class="w-full mt-1 rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-xs text-white" />
+        </div>
+        <div id="syncStatusMsg" class="text-[11px] text-slate-400"></div>
+      </div>
+      <div class="flex gap-2 pt-2">
+        <button onclick="syncFromCloudNow()" class="flex-1 py-2.5 rounded-xl bg-sky-500/20 border border-sky-500/40 text-xs font-semibold text-sky-300">Uji &amp; Tarik Data</button>
+        <button onclick="saveGasSettings()" class="flex-1 py-2.5 rounded-xl bg-emerald-500 text-xs font-bold text-slate-950">Simpan URL</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom Tab Navigation (iPhone Ergonomic Bar) -->
+  <nav class="bottom-nav fixed bottom-0 inset-x-0 z-40 bg-slate-950/95 backdrop-blur-md border-t border-slate-800">
+    <div class="max-w-md mx-auto grid grid-cols-4 px-2 pt-2">
+      <button onclick="switchTab('dashboard')" id="nav-dashboard" class="nav-btn flex flex-col items-center py-1 text-emerald-400">
+        <span class="text-base leading-none">📊</span>
+        <span class="text-[10px] font-semibold mt-1">Dashboard</span>
+      </button>
+      <button onclick="switchTab('plan')" id="nav-plan" class="nav-btn flex flex-col items-center py-1 text-slate-400">
+        <span class="text-base leading-none">🗓️</span>
+        <span class="text-[10px] font-semibold mt-1">Jadual</span>
+      </button>
+      <button onclick="switchTab('coach')" id="nav-coach" class="nav-btn flex flex-col items-center py-1 text-slate-400">
+        <span class="text-base leading-none">🏃‍♂️</span>
+        <span class="text-[10px] font-semibold mt-1">GPX Coach</span>
+      </button>
+      <button onclick="switchTab('guide')" id="nav-guide" class="nav-btn flex flex-col items-center py-1 text-slate-400">
+        <span class="text-base leading-none">🧭</span>
+        <span class="text-[10px] font-semibold mt-1">Panduan</span>
+      </button>
+    </div>
+  </nav>
+
+  <script>
+    // Jika mahu hardcode terus URL Apps Script sebelum upload ke GitHub Pages/Vercel, isi di bawah:
+    const DEFAULT_GAS_URL = "https://script.google.com/macros/s/AKfycbynn6m1EBzLFKUocqAWmZ1ZY-y7G71KHvAbHAcqwN2jIuhHX6tCF86kIdI8UV0jOH---A/exec";
+
+    const DEFAULT_PLAN = [
+  {
+    "id": "s-2027-01-03",
+    "date": "2027-01-03",
+    "labelDate": "3 Jan (Ahad)",
+    "phase": 1,
+    "phaseName": "Januari – Bina Aerobic Base",
+    "type": "Half Marathon",
+    "target": "21.1 km",
+    "targetKm": 21.1,
+    "isLongRun": true,
+    "isCustom": false,
+    "done": false
+  },
+  {
+    "id": "s-2027-01-06",
+    "date": "2027-01-06",
+    "labelDate": "6 Jan (Rabu)",
+    "phase": 1,
+    "phaseName": "Januari – Bina Aerobic Base",
+    "type": "Easy run",
+    "target": "3 km",
+    "targetKm": 3.0,
+    "isLongRun": false,
+    "isCustom": false,
+    "done": false
+  },
+  {
+    "id": "s-2027-01-08",
+    "date": "2027-01-08",
+    "labelDate": "8 Jan (Jumaat)",
+    "phase": 1,
+    "phaseName": "Januari – Bina Aerobic Base",
+    "type": "Easy run",
+    "target": "4 km",
+    "targetKm": 4.0,
+    "isLongRun": false,
+    "isCustom": false,
+    "done": false
+  },
+  {
+    "id": "s-2027-01-12",
+    "date": "2027-01-12",
+    "labelDate": "12 Jan (Selasa)",
+    "phase": 1,
+    "phaseName": "Januari – Bina Aerobic Base",
+    "type": "Easy run",
+    "target": "5 km",
+    "targetKm": 5.0,
+    "isLongRun": false,
+    "isCustom": false,
+    "done": false
+  },
+  {
+    "id": "s-2027-01-14",
+    "date": "2027-01-14",
+    "labelDate": "14 Jan (Khamis)",
+    "phase": 1,
+    "phaseName": "Januari – Bina Aerobic Base",
+    "type": "Easy run",
+    "target": "5 km",
+    "targetKm": 5.0,
+    "isLongRun": false,
+    "isCustom": false,
+    "done": false
+  },
+  {
+    "id": "s-2027-01-17",
+    "date": "2027-01-17",
+    "labelDate": "17 Jan (Ahad)",
+    "phase": 1,
+    "phaseName": "Januari – Bina Aerobic Base",
+    "type": "Long run",
+    "target": "12–14 km",
+    "targetKm": 14.0,
+    "isLongRun": true,
+    "isCustom": false,
+    "done": false
+  },
+  {
+    "id": "s-2027-01-19",
+    "date": "2027-01-19",
+    "labelDate": "19 Jan (Selasa)",
+    "phase": 1,
+    "phaseName": "Januari – Bina Aerobic Base",
+    "type": "Easy run",
+    "target": "5 km",
+    "targetKm": 5.0,
+    "isLongRun": false,
+    "isCustom": false,
+    "done": false
+  },
+  {
+    "id": "s-2027-01-21",
+    "date": "2027-01-21",
+    "labelDate": "21 Jan (Khamis)",
+    "phase": 1,
+    "phaseName": "Januari – Bina Aerobic Base",
+    "type": "Easy run",
+    "target": "6 km",
+    "targetKm": 6.0,
+    "isLongRun": false,
+    "isCustom": false,
+    "done": false
+  },
+  {
+    "id": "s-2027-01-24",
+    "date": "2027-01-24",
+    "labelDate": "24 Jan (Ahad)",
+    "phase": 1,
+    "phaseName": "Januari – Bina Aerobic Base",
+    "type": "Long run",
+    "target": "16 km",
+    "targetKm": 16.0,
+    "isLongRun": true,
+    "isCustom": false,
+    "done": false
+  },
+  {
+    "id": "s-2027-01-26",
+    "date": "2027-01-26",
+    "labelDate": "26 Jan (Selasa)",
+    "phase": 1,
+    "phaseName": "Januari – Bina Aerobic Base",
+    "type": "Easy run",
+    "target": "5 km",
+    "targetKm": 5.0,
+    "isLongRun": false,
+    "isCustom": false,
+    "done": false
+  },
+  {
+    "id": "s-2027-01-28",
+    "date": "2027-01-28",
+    "labelDate": "28 Jan (Khamis)",
+    "phase": 1,
+    "phaseName": "Januari – Bina Aerobic Base",
+    "type": "Easy run",
+    "target": "6 km",
+    "targetKm": 6.0,
+    "isLongRun": false,
+    "isCustom": false,
+    "done": false
+  },
+  {
+    "id": "s-2027-01-31",
+    "date": "2027-01-31",
+    "labelDate": "31 Jan (Ahad)",
+    "phase": 1,
+    "phaseName": "Januari – Bina Aerobic Base",
+    "type": "Long run",
+    "target": "18 km",
+    "targetKm": 18.0,
+    "isLongRun": true,
+    "isCustom": false,
+    "done": false
+  },
+  {
+    "id": "s-2027-02-02",
+    "date": "2027-02-02",
+    "labelDate": "2 Feb (Selasa)",
+    "phase": 2,
+    "phaseName": "Februari – Ramadan Maintenance",
+    "type": "Easy run",
+    "target": "5 km",
+    "targetKm": 5.0,
+    "isLongRun": false,
+    "isCustom": false,
+    "done": false
+  },
+  {
+    "id": "s-2027-02-04",
+    "date": "2027-02-04",
+    "labelDate": "4 Feb (Khamis)",
+    "phase": 2,
+    "phaseName": "Februari – Ramadan Maintenance",
+    "type": "Easy run",
+    "target": "5 km",
+    "targetKm": 5.0,
+    "isLongRun": false,
+    "isCustom": false,
+    "done": false
+  },
+  {
+    "id": "s-2027-02-07",
+    "date": "2027-02-07",
+    "labelDate": "7 Feb (Ahad)",
+    "phase": 2,
+    "phaseName": "Februari – Ramadan Maintenance",
+    "type": "Long run",
+    "target": "18–20 km",
+    "targetKm": 20.0,
+    "isLongRun": true,
+    "isCustom": false,
+    "done": false
+  },
+  {
+    "id": "s-2027-02-09",
+    "date": "2027-02-09",
+    "labelDate": "9 Feb (Selasa)",
+    "phase": 2,
+    "phaseName": "Februari – Ramadan Maintenance",
+    "type": "Easy run",
+    "target": "30 minit",
+    "targetKm": 3.5,
+    "isLongRun": false,
+    "isCustom": false,
+    "done": false
+  },
+  {
+    "id": "s-2027-02-11",
+    "date": "2027-02-11",
+    "labelDate": "11 Feb (Khamis)",
+    "phase": 2,
+    "phaseName": "Februari – Ramadan Maintenance",
+    "type": "Easy run",
+    "target": "30 minit",
+    "targetKm": 3.5,
+    "isLongRun": false,
+    "isCustom": false,
+    "done": false
+  },
+  {
+    "id": "s-2027-02-14",
+    "date": "2027-02-14",
+    "labelDate": "14 Feb (Ahad)",
+    "phase": 2,
+    "phaseName": "Februari – Ramadan Maintenance",
+    "type": "Long run",
+    "target": "14–16 km",
+    "targetKm": 16.0,
+    "isLongRun": true,
+    "isCustom": false,
+    "done": false
+  },
+  {
+    "id": "s-2027-02-16",
+    "date": "2027-02-16",
+    "labelDate": "16 Feb (Selasa)",
+    "phase": 2,
+    "phaseName": "Februari – Ramadan Maintenance",
+    "type": "Easy run",
+    "target": "30 minit",
+    "targetKm": 3.5,
+    "isLongRun": false,
+    "isCustom": false,
+    "done": false
+  },
+  {
+    "id": "s-2027-02-18",
+    "date": "2027-02-18",
+    "labelDate": "18 Feb (Khamis)",
+    "phase": 2,
+    "phaseName": "Februari – Ramadan Maintenance",
+    "type": "Easy run",
+    "target": "30–40 minit",
+    "targetKm": 4.0,
+    "isLongRun": false,
+    "isCustom": false,
+    "done": false
+  },
+  {
+    "id": "s-2027-02-21",
+    "date": "2027-02-21",
+    "labelDate": "21 Feb (Ahad)",
+    "phase": 2,
+    "phaseName": "Februari – Ramadan Maintenance",
+    "type": "Long run",
+    "target": "18 km",
+    "targetKm": 18.0,
+    "isLongRun": true,
+    "isCustom": false,
+    "done": false
+  },
+  {
+    "id": "s-2027-02-23",
+    "date": "2027-02-23",
+    "labelDate": "23 Feb (Selasa)",
+    "phase": 2,
+    "phaseName": "Februari – Ramadan Maintenance",
+    "type": "Easy run",
+    "target": "30 minit",
+    "targetKm": 3.5,
+    "isLongRun": false,
+    "isCustom": false,
+    "done": false
+  },
+  {
+    "id": "s-2027-02-25",
+    "date": "2027-02-25",
+    "labelDate": "25 Feb (Khamis)",
+    "phase": 2,
+    "phaseName": "Februari – Ramadan Maintenance",
+    "type": "Easy run",
+    "target": "30–40 minit",
+    "targetKm": 4.0,
+    "isLongRun": false,
+    "isCustom": false,
+    "done": false
+  },
+  {
+    "id": "s-2027-02-28",
+    "date": "2027-02-28",
+    "labelDate": "28 Feb (Ahad)",
+    "phase": 2,
+    "phaseName": "Februari – Ramadan Maintenance",
+    "type": "Long run",
+    "target": "20 km",
+    "targetKm": 20.0,
+    "isLongRun": true,
+    "isCustom": false,
+    "done": false
+  },
+  {
+    "id": "s-2027-03-02",
+    "date": "2027-03-02",
+    "labelDate": "2 Mac (Selasa)",
+    "phase": 3,
+    "phaseName": "Mac – Rebuild & Peak Long Run",
+    "type": "Easy run",
+    "target": "4 km",
+    "targetKm": 4.0,
+    "isLongRun": false,
+    "isCustom": false,
+    "done": false
+  },
+  {
+    "id": "s-2027-03-04",
+    "date": "2027-03-04",
+    "labelDate": "4 Mac (Khamis)",
+    "phase": 3,
+    "phaseName": "Mac – Rebuild & Peak Long Run",
+    "type": "Easy run",
+    "target": "4 km",
+    "targetKm": 4.0,
+    "isLongRun": false,
+    "isCustom": false,
+    "done": false
+  },
+  {
+    "id": "s-2027-03-07",
+    "date": "2027-03-07",
+    "labelDate": "7 Mac (Ahad)",
+    "phase": 3,
+    "phaseName": "Mac – Rebuild & Peak Long Run",
+    "type": "Long run",
+    "target": "14–16 km",
+    "targetKm": 16.0,
+    "isLongRun": true,
+    "isCustom": false,
+    "done": false
+  },
+  {
+    "id": "s-2027-03-11",
+    "date": "2027-03-11",
+    "labelDate": "8–14 Mac (Minggu Raya)",
+    "phase": 3,
+    "phaseName": "Mac – Rebuild & Peak Long Run",
+    "type": "Raya / recovery",
+    "target": "10–14 km*",
+    "targetKm": 12.0,
+    "isLongRun": false,
+    "isCustom": false,
+    "done": false
+  },
+  {
+    "id": "s-2027-03-16",
+    "date": "2027-03-16",
+    "labelDate": "16 Mac (Selasa)",
+    "phase": 3,
+    "phaseName": "Mac – Rebuild & Peak Long Run",
+    "type": "Easy run",
+    "target": "5 km",
+    "targetKm": 5.0,
+    "isLongRun": false,
+    "isCustom": false,
+    "done": false
+  },
+  {
+    "id": "s-2027-03-18",
+    "date": "2027-03-18",
+    "labelDate": "18 Mac (Khamis)",
+    "phase": 3,
+    "phaseName": "Mac – Rebuild & Peak Long Run",
+    "type": "Easy run",
+    "target": "6 km",
+    "targetKm": 6.0,
+    "isLongRun": false,
+    "isCustom": false,
+    "done": false
+  },
+  {
+    "id": "s-2027-03-21",
+    "date": "2027-03-21",
+    "labelDate": "21 Mac (Ahad)",
+    "phase": 3,
+    "phaseName": "Mac – Rebuild & Peak Long Run",
+    "type": "Long run",
+    "target": "22–24 km",
+    "targetKm": 24.0,
+    "isLongRun": true,
+    "isCustom": false,
+    "done": false
+  },
+  {
+    "id": "s-2027-03-23",
+    "date": "2027-03-23",
+    "labelDate": "23 Mac (Selasa)",
+    "phase": 3,
+    "phaseName": "Mac – Rebuild & Peak Long Run",
+    "type": "Easy run",
+    "target": "5 km",
+    "targetKm": 5.0,
+    "isLongRun": false,
+    "isCustom": false,
+    "done": false
+  },
+  {
+    "id": "s-2027-03-25",
+    "date": "2027-03-25",
+    "labelDate": "25 Mac (Khamis)",
+    "phase": 3,
+    "phaseName": "Mac – Rebuild & Peak Long Run",
+    "type": "Easy run",
+    "target": "5 km",
+    "targetKm": 5.0,
+    "isLongRun": false,
+    "isCustom": false,
+    "done": false
+  },
+  {
+    "id": "s-2027-03-28",
+    "date": "2027-03-28",
+    "labelDate": "28 Mac (Ahad)",
+    "phase": 3,
+    "phaseName": "Mac – Rebuild & Peak Long Run",
+    "type": "Peak long run",
+    "target": "30 km",
+    "targetKm": 30.0,
+    "isLongRun": true,
+    "isCustom": false,
+    "done": false
+  },
+  {
+    "id": "s-2027-03-30",
+    "date": "2027-03-30",
+    "labelDate": "30 Mac (Selasa)",
+    "phase": 4,
+    "phaseName": "April – Recovery & Taper",
+    "type": "Easy run",
+    "target": "4 km",
+    "targetKm": 4.0,
+    "isLongRun": false,
+    "isCustom": false,
+    "done": false
+  },
+  {
+    "id": "s-2027-04-01",
+    "date": "2027-04-01",
+    "labelDate": "1 Apr (Khamis)",
+    "phase": 4,
+    "phaseName": "April – Recovery & Taper",
+    "type": "Easy run",
+    "target": "4 km",
+    "targetKm": 4.0,
+    "isLongRun": false,
+    "isCustom": false,
+    "done": false
+  },
+  {
+    "id": "s-2027-04-04",
+    "date": "2027-04-04",
+    "labelDate": "4 Apr (Ahad)",
+    "phase": 4,
+    "phaseName": "April – Recovery & Taper",
+    "type": "Recovery long run",
+    "target": "14–18 km",
+    "targetKm": 16.0,
+    "isLongRun": true,
+    "isCustom": false,
+    "done": false
+  },
+  {
+    "id": "s-2027-04-06",
+    "date": "2027-04-06",
+    "labelDate": "6 Apr (Selasa)",
+    "phase": 4,
+    "phaseName": "April – Recovery & Taper",
+    "type": "Easy run",
+    "target": "5 km",
+    "targetKm": 5.0,
+    "isLongRun": false,
+    "isCustom": false,
+    "done": false
+  },
+  {
+    "id": "s-2027-04-08",
+    "date": "2027-04-08",
+    "labelDate": "8 Apr (Khamis)",
+    "phase": 4,
+    "phaseName": "April – Recovery & Taper",
+    "type": "Easy run",
+    "target": "5 km",
+    "targetKm": 5.0,
+    "isLongRun": false,
+    "isCustom": false,
+    "done": false
+  },
+  {
+    "id": "s-2027-04-11",
+    "date": "2027-04-11",
+    "labelDate": "11 Apr (Ahad)",
+    "phase": 4,
+    "phaseName": "April – Recovery & Taper",
+    "type": "Long run",
+    "target": "14–16 km",
+    "targetKm": 15.0,
+    "isLongRun": true,
+    "isCustom": false,
+    "done": false
+  },
+  {
+    "id": "s-2027-04-13",
+    "date": "2027-04-13",
+    "labelDate": "13 Apr (Selasa)",
+    "phase": 4,
+    "phaseName": "April – Recovery & Taper",
+    "type": "Easy run",
+    "target": "5 km",
+    "targetKm": 5.0,
+    "isLongRun": false,
+    "isCustom": false,
+    "done": false
+  },
+  {
+    "id": "s-2027-04-15",
+    "date": "2027-04-15",
+    "labelDate": "15 Apr (Khamis)",
+    "phase": 4,
+    "phaseName": "April – Recovery & Taper",
+    "type": "Easy run",
+    "target": "5 km",
+    "targetKm": 5.0,
+    "isLongRun": false,
+    "isCustom": false,
+    "done": false
+  },
+  {
+    "id": "s-2027-04-18",
+    "date": "2027-04-18",
+    "labelDate": "18 Apr (Ahad)",
+    "phase": 4,
+    "phaseName": "April – Recovery & Taper",
+    "type": "Long run",
+    "target": "12 km",
+    "targetKm": 12.0,
+    "isLongRun": true,
+    "isCustom": false,
+    "done": false
+  },
+  {
+    "id": "s-2027-04-20",
+    "date": "2027-04-20",
+    "labelDate": "20 Apr (Selasa)",
+    "phase": 4,
+    "phaseName": "April – Recovery & Taper",
+    "type": "Easy run",
+    "target": "5 km",
+    "targetKm": 5.0,
+    "isLongRun": false,
+    "isCustom": false,
+    "done": false
+  },
+  {
+    "id": "s-2027-04-22",
+    "date": "2027-04-22",
+    "labelDate": "22 Apr (Khamis)",
+    "phase": 4,
+    "phaseName": "April – Recovery & Taper",
+    "type": "Easy run",
+    "target": "4 km",
+    "targetKm": 4.0,
+    "isLongRun": false,
+    "isCustom": false,
+    "done": false
+  },
+  {
+    "id": "s-2027-04-25",
+    "date": "2027-04-25",
+    "labelDate": "25 Apr (Ahad)",
+    "phase": 4,
+    "phaseName": "April – Recovery & Taper",
+    "type": "Easy run",
+    "target": "6–8 km",
+    "targetKm": 7.0,
+    "isLongRun": true,
+    "isCustom": false,
+    "done": false
+  },
+  {
+    "id": "s-2027-04-27",
+    "date": "2027-04-27",
+    "labelDate": "27 Apr (Selasa)",
+    "phase": 5,
+    "phaseName": "Race Week – 26 Apr hingga 1 Mei",
+    "type": "Easy run",
+    "target": "3–4 km",
+    "targetKm": 3.5,
+    "isLongRun": false,
+    "isCustom": false,
+    "done": false
+  },
+  {
+    "id": "s-2027-04-29",
+    "date": "2027-04-29",
+    "labelDate": "29 Apr (Khamis)",
+    "phase": 5,
+    "phaseName": "Race Week – 26 Apr hingga 1 Mei",
+    "type": "Easy run",
+    "target": "2–3 km",
+    "targetKm": 2.5,
+    "isLongRun": false,
+    "isCustom": false,
+    "done": false
+  },
+  {
+    "id": "s-2027-05-01",
+    "date": "2027-05-01",
+    "labelDate": "1 Mei (Sabtu)",
+    "phase": 5,
+    "phaseName": "Race Week – 26 Apr hingga 1 Mei",
+    "type": "FULL MARATHON",
+    "target": "42.195 km",
+    "targetKm": 42.195,
+    "isLongRun": true,
+    "isCustom": false,
+    "done": false
+  }
+];
+
+    const PHASE_NOTES = {
+      1: "Fokus Januari: Biasakan latihan konsisten, bina aerobic endurance, praktikkan Run-Walk 5:1 sejak awal & jangan kejar pace.",
+      2: "Fokus Ramadan (bermula ~8 Feb): Kekalkan kecergasan tanpa mengejar mileage. Weekday ringan 30–40 minit; long run selepas berbuka dengan hidrasi mencukupi.",
+      3: "Fokus Mac: Pulihkan rutin selepas Raya (~10 Mac), bina semula long run sehingga Peak Long Run 30 km pada 28 Mac (uji kaki >20 km, gel/elektrolit & disiplin 5:1).",
+      4: "Fokus April (Taper): Bukan bulan mengejar mileage. Pulihkan kaki selepas 30 km, kurangkan latihan berperingkat & elakkan cuba pace baharu.",
+      5: "Race Week (26 Apr – 1 Mei): Hanya larian ringan singkat Selasa & Khamis untuk kekalkan kesegaran kaki sebelum 42.195 km pada Sabtu, 1 Mei 2027."
+    };
+
+    const HARI_BM = ["Ahad", "Isnin", "Selasa", "Rabu", "Khamis", "Jumaat", "Sabtu"];
+    const BULAN_BM = ["Jan", "Feb", "Mac", "Apr", "Mei", "Jun", "Jul", "Ogo", "Sep", "Okt", "Nov", "Dis"];
+
+    let state = {
+      plan: [],
+      logs: {},
+      phaseFilter: 0,
+      gasUrl: localStorage.getItem("fm2027_gas_url") || DEFAULT_GAS_URL,
+      gasSecret: localStorage.getItem("fm2027_gas_secret") || "",
+      currentGpx: null
+    };
+
+    let leafletMap = null;
+    let leafletTrack = null;
+
+    function initApp() {
+      const savedPlan = localStorage.getItem("fm2027_plan_v2");
+      const savedLogs = localStorage.getItem("fm2027_logs_v2");
+      state.plan = savedPlan ? JSON.parse(savedPlan) : JSON.parse(JSON.stringify(DEFAULT_PLAN));
+      state.logs = savedLogs ? JSON.parse(savedLogs) : {};
+
+      updateSyncBadge();
+      renderAll();
+
+      if (state.gasUrl) {
+        syncFromCloudNow(true);
+      }
+
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.register("./sw.js").catch(() => {});
+      }
+    }
+
+    function persistLocal() {
+      localStorage.setItem("fm2027_plan_v2", JSON.stringify(state.plan));
+      localStorage.setItem("fm2027_logs_v2", JSON.stringify(state.logs));
+    }
+
+    function updateSyncBadge(statusText) {
+      const dot = document.getElementById("syncDot");
+      const lbl = document.getElementById("syncLabel");
+      if (!state.gasUrl) {
+        dot.className = "w-2 h-2 rounded-full bg-amber-400";
+        lbl.textContent = "Setup GAS";
+      } else {
+        dot.className = "w-2 h-2 rounded-full bg-emerald-400";
+        lbl.textContent = statusText || "Cloud Aktif";
+      }
+    }
+
+    // Panggilan POST bebas-preflight CORS ke Google Apps Script
+    async function callGasPost(payloadObj) {
+      if (!state.gasUrl) return null;
+      const body = Object.assign({}, payloadObj, { secret: state.gasSecret });
+      const res = await fetch(state.gasUrl, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(body),
+        redirect: "follow"
+      });
+      return await res.json();
+    }
+
+    async function syncFromCloudNow(silent = false) {
+      const urlField = document.getElementById("gasUrlInput");
+      const secretField = document.getElementById("gasSecretInput");
+      const msgEl = document.getElementById("syncStatusMsg");
+      const targetUrl = (urlField && urlField.value.trim()) ? urlField.value.trim() : state.gasUrl;
+      const targetSecret = (secretField && secretField.value.trim()) ? secretField.value.trim() : state.gasSecret;
+
+      if (!targetUrl) {
+        if (msgEl) msgEl.textContent = "Sila masukkan Web App URL (/exec) dahulu.";
+        return;
+      }
+
+      try {
+        if (msgEl) msgEl.textContent = "Menghubungi Google Sheets...";
+        updateSyncBadge("Sync...");
+        const q = targetSecret ? ("?secret=" + encodeURIComponent(targetSecret)) : "";
+        const res = await fetch(targetUrl + q, { method: "GET", redirect: "follow" });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || "Gagal membaca Google Sheets");
+
+        if (Array.isArray(data.plan) && data.plan.length > 0) state.plan = data.plan;
+        if (data.logs) state.logs = data.logs;
+        state.gasUrl = targetUrl;
+        state.gasSecret = targetSecret;
+        localStorage.setItem("fm2027_gas_url", targetUrl);
+        localStorage.setItem("fm2027_gas_secret", targetSecret);
+        persistLocal();
+        renderAll();
+        updateSyncBadge("Cloud Aktif");
+        if (msgEl) {
+          msgEl.textContent = "Berjaya disambung! Tab Plan & Logs diselaraskan" + (data.hasGeminiKey ? " (Gemini AI aktif)." : " (Mod analisis lokal — tambah GEMINI_API_KEY di GAS untuk AI penuh).");
+        }
+      } catch (err) {
+        updateSyncBadge("Offline");
+        if (!silent && msgEl) msgEl.textContent = "Ralat sambungan: " + err.message;
+      }
+    }
+
+    function openSettingsModal() {
+      document.getElementById("gasUrlInput").value = state.gasUrl || "";
+      document.getElementById("gasSecretInput").value = state.gasSecret || "";
+      document.getElementById("syncStatusMsg").textContent = state.gasUrl
+        ? "URL tersimpan. Klik 'Uji & Tarik Data' untuk semak sambungan."
+        : "Belum disambung. Data kini disimpan secara lokal di iPhone.";
+      document.getElementById("settingsModal").classList.remove("hidden");
+    }
+
+    function closeSettingsModal() {
+      document.getElementById("settingsModal").classList.add("hidden");
+    }
+
+    function saveGasSettings() {
+      state.gasUrl = document.getElementById("gasUrlInput").value.trim();
+      state.gasSecret = document.getElementById("gasSecretInput").value.trim();
+      localStorage.setItem("fm2027_gas_url", state.gasUrl);
+      localStorage.setItem("fm2027_gas_secret", state.gasSecret);
+      updateSyncBadge();
+      if (state.gasUrl) syncFromCloudNow(false);
+      setTimeout(closeSettingsModal, 500);
+    }
+
+    function switchTab(tab) {
+      ["dashboard", "plan", "coach", "guide"].forEach(t => {
+        document.getElementById("tab-" + t).classList.toggle("hidden", t !== tab);
+        const btn = document.getElementById("nav-" + t);
+        btn.className = "nav-btn flex flex-col items-center py-1 " + (t === tab ? "text-emerald-400" : "text-slate-400");
+      });
+      if (tab === "coach" && leafletMap) {
+        setTimeout(() => leafletMap.invalidateSize(), 150);
+      }
+    }
+
+    function detectPhaseForDate(dateStr) {
+      if (dateStr < "2027-02-01") return { phase: 1, phaseName: "Januari – Bina Aerobic Base" };
+      if (dateStr < "2027-03-01") return { phase: 2, phaseName: "Februari – Ramadan Maintenance" };
+      if (dateStr <= "2027-03-29") return { phase: 3, phaseName: "Mac – Rebuild & Peak Long Run" };
+      if (dateStr <= "2027-04-25") return { phase: 4, phaseName: "April – Recovery & Taper" };
+      return { phase: 5, phaseName: "Race Week – 26 Apr hingga 1 Mei" };
+    }
+
+    function formatLabelDate(dateStr) {
+      const d = new Date(dateStr + "T00:00:00");
+      if (isNaN(d.getTime())) return dateStr;
+      return d.getDate() + " " + BULAN_BM[d.getMonth()] + " (" + HARI_BM[d.getDay()] + ")";
+    }
+
+    function openAddDayModal() {
+      document.getElementById("addDayModal").classList.remove("hidden");
+    }
+    function closeAddDayModal() {
+      document.getElementById("addDayModal").classList.add("hidden");
+    }
+
+    async function saveNewRunDay() {
+      const dateStr = document.getElementById("newDayDate").value;
+      const runType = document.getElementById("newDayType").value;
+      const targetStr = document.getElementById("newDayTarget").value.trim() || "4 km";
+      if (!dateStr) return;
+
+      const kmMatch = targetStr.match(/([0-9]+(\.[0-9]+)?)/);
+      const targetKm = kmMatch ? parseFloat(kmMatch[1]) : 4.0;
+      const ph = detectPhaseForDate(dateStr);
+      const newSession = {
+        id: "custom-" + dateStr + "-" + Date.now().toString().slice(-4),
+        date: dateStr,
+        labelDate: formatLabelDate(dateStr),
+        phase: ph.phase,
+        phaseName: ph.phaseName,
+        type: runType,
+        target: targetStr,
+        targetKm: targetKm,
+        isLongRun: runType.toLowerCase().includes("long"),
+        isCustom: true,
+        done: false
+      };
+
+      state.plan.push(newSession);
+      state.plan.sort((a, b) => a.date.localeCompare(b.date));
+      persistLocal();
+      renderAll();
+      closeAddDayModal();
+      switchTab("plan");
+
+      if (state.gasUrl) {
+        callGasPost({ action: "addCustomDay", session: newSession }).catch(() => {});
+      }
+    }
+
+    async function deleteCustomSession(id) {
+      state.plan = state.plan.filter(s => s.id !== id);
+      delete state.logs[id];
+      persistLocal();
+      renderAll();
+      if (state.gasUrl) {
+        callGasPost({ action: "deleteCustomDay", sessionId: id }).catch(() => {});
+      }
+    }
+
+    async function toggleSessionDone(id) {
+      const item = state.plan.find(s => s.id === id);
+      if (!item) return;
+      item.done = !item.done;
+      persistLocal();
+      renderAll();
+      if (state.gasUrl) {
+        callGasPost({ action: "toggleDone", sessionId: id, done: item.done }).catch(() => {});
+      }
+    }
+
+    function jumpToGpxForSession(id) {
+      switchTab("coach");
+      const sel = document.getElementById("gpxSessionSelect");
+      sel.value = id;
+      onGpxSessionSelectChange();
+    }
+
+    function setPhaseFilter(p) {
+      state.phaseFilter = p;
+      document.querySelectorAll(".phase-pill").forEach(btn => {
+        const active = Number(btn.dataset.phase) === p;
+        btn.className = "phase-pill px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap " +
+          (active ? "bg-emerald-500 text-slate-950" : "bg-slate-900 text-slate-300 border border-slate-800");
+      });
+      const noteBox = document.getElementById("phaseFocusNote");
+      if (p > 0 && PHASE_NOTES[p]) {
+        noteBox.textContent = PHASE_NOTES[p];
+        noteBox.classList.remove("hidden");
+      } else {
+        noteBox.classList.add("hidden");
+      }
+      renderPlanList();
+    }
+
+    function renderAll() {
+      renderDashboard();
+      renderPlanList();
+      renderGpxDropdown();
+    }
+
+    function renderDashboard() {
+      const raceDate = new Date("2027-05-01T00:00:00");
+      const now = new Date();
+      const diffDays = Math.max(0, Math.ceil((raceDate - now) / 86400000));
+      document.getElementById("countdownDays").textContent = diffDays;
+
+      const total = state.plan.length;
+      const doneCount = state.plan.filter(s => s.done).length;
+      const pct = total > 0 ? Math.round((doneCount / total) * 100) : 0;
+      document.getElementById("statSessions").textContent = doneCount + "/" + total;
+      document.getElementById("statPct").textContent = pct + "% selesai";
+
+      let totalKm = 0;
+      state.plan.forEach(s => {
+        const lg = state.logs[s.id];
+        if (lg && lg.distanceKm) totalKm += Number(lg.distanceKm);
+        else if (s.done) totalKm += Number(s.targetKm || 0);
+      });
+      document.getElementById("statActualKm").textContent = totalKm.toFixed(1);
+
+      const nextRun = state.plan.find(s => !s.done) || state.plan[state.plan.length - 1];
+      const nextBox = document.getElementById("nextSessionBox");
+      if (nextRun) {
+        nextBox.innerHTML = `
+          <div class="flex items-center justify-between bg-slate-950 border border-slate-800 rounded-xl p-3">
+            <div>
+              <div class="text-[11px] text-emerald-400 font-semibold">${nextRun.labelDate} • Fasa ${nextRun.phase}</div>
+              <div class="text-sm font-bold text-white mt-0.5">${nextRun.type} — ${nextRun.target}</div>
+            </div>
+            <button onclick="jumpToGpxForSession('${nextRun.id}')"
+              class="px-3 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-semibold">
+              + GPX
+            </button>
+          </div>`;
+      }
+
+      // Long Run Bar Chart
+      const longRuns = state.plan.filter(s => s.isLongRun);
+      const chart = document.getElementById("longRunChart");
+      chart.innerHTML = longRuns.map(lr => {
+        const hPct = Math.max(14, Math.round((lr.targetKm / 42.2) * 100));
+        const barColor = lr.done
+          ? "bg-emerald-400"
+          : (lr.targetKm >= 30 ? "bg-amber-400/80" : "bg-slate-700");
+        const shortDate = lr.labelDate.split("(")[0].trim();
+        return `
+          <div class="flex flex-col items-center flex-shrink-0 w-9">
+            <span class="text-[9px] text-slate-300 font-semibold mb-1">${Math.round(lr.targetKm)}k</span>
+            <div class="w-5 bg-slate-950 rounded-t-md flex items-end h-20 overflow-hidden border border-slate-800">
+              <div class="w-full ${barColor} rounded-t-md transition-all" style="height:${hPct}%"></div>
+            </div>
+            <span class="text-[8px] text-slate-400 mt-1 truncate w-full text-center">${shortDate}</span>
+          </div>`;
+      }).join("");
+    }
+
+    function renderPlanList() {
+      const listEl = document.getElementById("planList");
+      const items = state.phaseFilter === 0
+        ? state.plan
+        : state.plan.filter(s => s.phase === state.phaseFilter);
+
+      listEl.innerHTML = items.map(s => {
+        const log = state.logs[s.id];
+        const badgeCustom = s.isCustom
+          ? `<span class="text-[10px] px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 border border-sky-500/30">Tambahan</span>`
+          : "";
+        const badgeLong = s.isLongRun
+          ? `<span class="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">Long Run</span>`
+          : "";
+        const logLine = log
+          ? `<div class="mt-2 pt-2 border-t border-slate-800 text-[11px] text-emerald-300 flex items-center justify-between">
+               <span>GPX: <strong>${log.distanceKm} km</strong> • Pace ${log.avgPace}/km ${log.avgHr ? '• HR ' + log.avgHr : ''}</span>
+               <button onclick="viewSavedCoach('${s.id}')" class="underline text-sky-300">Lihat Ulasan</button>
+             </div>`
+          : "";
+
+        return `
+          <div class="rounded-2xl bg-slate-900/90 border ${s.done ? 'border-emerald-500/40' : 'border-slate-800'} p-3.5">
+            <div class="flex items-start justify-between gap-2">
+              <div class="flex items-start gap-2.5">
+                <button onclick="toggleSessionDone('${s.id}')"
+                  class="mt-0.5 w-5 h-5 rounded-md border flex items-center justify-center text-xs ${s.done ? 'bg-emerald-500 border-emerald-500 text-slate-950 font-bold' : 'border-slate-600 text-transparent'}">✓</button>
+                <div>
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="text-xs font-bold text-white">${s.labelDate}</span>
+                    ${badgeLong}
+                    ${badgeCustom}
+                  </div>
+                  <div class="text-xs text-slate-300 mt-0.5">${s.type} • <strong class="text-emerald-400">${s.target}</strong></div>
+                </div>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <button onclick="jumpToGpxForSession('${s.id}')"
+                  class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-semibold text-slate-200 border border-slate-700">
+                  + GPX
+                </button>
+                ${s.isCustom ? `<button onclick="deleteCustomSession('${s.id}')" class="px-2 py-1 rounded-lg bg-rose-950/60 text-rose-300 text-[11px] border border-rose-500/30">✕</button>` : ''}
+              </div>
+            </div>
+            ${logLine}
+          </div>`;
+      }).join("");
+    }
+
+    function renderGpxDropdown() {
+      const sel = document.getElementById("gpxSessionSelect");
+      const currentVal = sel.value;
+      const opts = state.plan.map(s =>
+        `<option value="${s.id}">${s.labelDate} — ${s.type} (${s.target})${s.done ? ' ✓' : ''}</option>`
+      );
+      opts.push(`<option value="__NEW_DATE__">+ Tarikh Baru (Tiada Dalam Jadual)</option>`);
+      sel.innerHTML = opts.join("");
+      if (currentVal && (state.plan.some(s => s.id === currentVal) || currentVal === "__NEW_DATE__")) {
+        sel.value = currentVal;
+      }
+      onGpxSessionSelectChange();
+    }
+
+    function onGpxSessionSelectChange() {
+      const val = document.getElementById("gpxSessionSelect").value;
+      document.getElementById("gpxNewDateBox").classList.toggle("hidden", val !== "__NEW_DATE__");
+    }
+
+    function viewSavedCoach(sessionId) {
+      const log = state.logs[sessionId];
+      if (!log) return;
+      switchTab("coach");
+      document.getElementById("gpxSessionSelect").value = sessionId;
+      onGpxSessionSelectChange();
+      document.getElementById("gpxResultSection").classList.remove("hidden");
+      document.getElementById("mDist").textContent = log.distanceKm + " km";
+      document.getElementById("mDur").textContent = formatDuration(log.durationSec || 0);
+      document.getElementById("mPace").textContent = (log.avgPace || "--") + "/km";
+      document.getElementById("mHr").textContent = log.avgHr ? (log.avgHr + " / " + (log.maxHr || "-")) : "Tiada HR";
+      document.getElementById("mDrift").textContent = log.hrDriftPct != null ? (log.hrDriftPct + "%") : "--";
+      document.getElementById("mRunWalk").textContent = log.runWalkScore || "Konsisten";
+      document.getElementById("gpxDateBadge").textContent = log.date || "";
+      document.getElementById("coachOutputCard").classList.remove("hidden");
+      document.getElementById("coachOutputText").textContent = log.coachAnalysis || "";
+    }
+
+    // ================= CLIENT-SIDE GPX PARSER =================
+    function handleGpxFile(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      document.getElementById("gpxFileName").textContent = "Fail dipilih: " + file.name;
+      const reader = new FileReader();
+      reader.onload = (ev) => parseGpxXml(ev.target.result);
+      reader.readAsText(file);
+    }
+
+    function haversineKm(lat1, lon1, lat2, lon2) {
+      const R = 6371;
+      const dLat = (lat2 - lat1) * Math.PI / 180;
+      const dLon = (lon2 - lon1) * Math.PI / 180;
+      const a = Math.sin(dLat / 2) ** 2 +
+                Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                Math.sin(dLon / 2) ** 2;
+      return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function formatPace(secPerKm) {
+      if (!isFinite(secPerKm) || secPerKm <= 0) return "--:--";
+      const m = Math.floor(secPerKm / 60);
+      const s = Math.round(secPerKm % 60);
+      return m + ":" + String(s < 60 ? s : 59).padStart(2, "0");
+    }
+
+    function formatDuration(totalSec) {
+      const h = Math.floor(totalSec / 3600);
+      const m = Math.floor((totalSec % 3600) / 60);
+      const s = Math.round(totalSec % 60);
+      return h > 0
+        ? `${h}j ${String(m).padStart(2, "0")}m`
+        : `${m}m ${String(s).padStart(2, "0")}s`;
+    }
+
+    function parseGpxXml(xmlText) {
+      const parser = new DOMParser();
+      const xml = parser.parseFromString(xmlText, "application/xml");
+      const pts = Array.from(xml.getElementsByTagName("trkpt"));
+      if (pts.length < 2) {
+        alert("Fail GPX tidak mengandungi titik koordinat <trkpt> yang mencukupi.");
+        return;
+      }
+
+      const coords = [];
+      let totalKm = 0;
+      let elevGain = 0;
+      let prevEle = null;
+      const hrs = [];
+      const segSpeeds = [];
+      const splits = [];
+      let kmBucketDist = 0;
+      let kmBucketSec = 0;
+      let kmBucketHrs = [];
+
+      let firstTime = null;
+      let prevTime = null;
+      let prevLat = null;
+      let prevLon = null;
+
+      pts.forEach((pt) => {
+        const lat = parseFloat(pt.getAttribute("lat"));
+        const lon = parseFloat(pt.getAttribute("lon"));
+        const eleNode = pt.getElementsByTagName("ele")[0];
+        const timeNode = pt.getElementsByTagName("time")[0];
+        const hrNode = pt.getElementsByTagNameNS("*", "hr")[0] || pt.querySelector("hr");
+
+        const ele = eleNode ? parseFloat(eleNode.textContent) : null;
+        const t = timeNode ? new Date(timeNode.textContent) : null;
+        const hr = hrNode ? parseInt(hrNode.textContent, 10) : null;
+
+        coords.push([lat, lon]);
+        if (hr && !isNaN(hr)) hrs.push(hr);
+        if (ele != null && prevEle != null && ele > prevEle) elevGain += (ele - prevEle);
+        if (ele != null) prevEle = ele;
+
+        if (t && !firstTime) firstTime = t;
+
+        if (prevLat != null) {
+          const dKm = haversineKm(prevLat, prevLon, lat, lon);
+          const dSec = (t && prevTime) ? Math.max(0, (t - prevTime) / 1000) : 0;
+          totalKm += dKm;
+          kmBucketDist += dKm;
+          kmBucketSec += dSec;
+          if (hr) kmBucketHrs.push(hr);
+          if (dSec > 0 && dKm > 0) {
+            segSpeeds.push((dKm * 1000) / dSec); // m/s
+          }
+          if (kmBucketDist >= 1.0) {
+            const avgSplitHr = kmBucketHrs.length
+              ? Math.round(kmBucketHrs.reduce((a, b) => a + b, 0) / kmBucketHrs.length)
+              : null;
+            splits.push({
+              km: splits.length + 1,
+              pace: formatPace(kmBucketSec / kmBucketDist),
+              paceSec: Math.round(kmBucketSec / kmBucketDist),
+              hr: avgSplitHr
+            });
+            kmBucketDist = 0;
+            kmBucketSec = 0;
+            kmBucketHrs = [];
+          }
+        }
+        prevLat = lat;
+        prevLon = lon;
+        if (t) prevTime = t;
+      });
+
+      const durationSec = (firstTime && prevTime) ? Math.max(1, Math.round((prevTime - firstTime) / 1000)) : 0;
+      const avgPaceSec = totalKm > 0 ? durationSec / totalKm : 0;
+      const avgHr = hrs.length ? Math.round(hrs.reduce((a, b) => a + b, 0) / hrs.length) : null;
+      const maxHr = hrs.length ? Math.max(...hrs) : null;
+
+      let hrDriftPct = null;
+      if (hrs.length >= 10) {
+        const mid = Math.floor(hrs.length / 2);
+        const h1 = hrs.slice(0, mid).reduce((a, b) => a + b, 0) / mid;
+        const h2 = hrs.slice(mid).reduce((a, b) => a + b, 0) / (hrs.length - mid);
+        hrDriftPct = Number((((h2 - h1) / h1) * 100).toFixed(1));
+      }
+
+      // Anggaran pola Run-Walk 5:1 (nisbah titik berjalan < 1.85 m/s)
+      let walkCount = segSpeeds.filter(v => v > 0.4 && v < 1.85).length;
+      let walkRatio = segSpeeds.length ? (walkCount / segSpeeds.length) : 0;
+      let runWalkScore = "Tiada sela jalan";
+      if (walkRatio >= 0.10 && walkRatio <= 0.28) runWalkScore = "Patuh 5:1 (~" + Math.round(walkRatio * 100) + "% jalan)";
+      else if (walkRatio > 0.28) runWalkScore = "Banyak jalan (" + Math.round(walkRatio * 100) + "%)";
+      else if (walkRatio > 0.03) runWalkScore = "Sedikit jalan (" + Math.round(walkRatio * 100) + "%)";
+
+      const gpxDate = firstTime
+        ? firstTime.toISOString().slice(0, 10)
+        : "2027-01-31";
+
+      // Auto-padankan tarikh GPX dengan jadual atau buka mod Tarikh Baru
+      const matched = state.plan.find(s => s.date === gpxDate);
+      const sel = document.getElementById("gpxSessionSelect");
+      if (matched) {
+        sel.value = matched.id;
+      } else {
+        sel.value = "__NEW_DATE__";
+        document.getElementById("gpxCustomDate").value = gpxDate;
+      }
+      onGpxSessionSelectChange();
+
+      const halfIdx = Math.max(1, Math.floor(splits.length / 2));
+      const p1 = splits.slice(0, halfIdx);
+      const p2 = splits.slice(halfIdx);
+      const firstHalfPace = p1.length ? formatPace(p1.reduce((a, b) => a + b.paceSec, 0) / p1.length) : formatPace(avgPaceSec);
+      const secondHalfPace = p2.length ? formatPace(p2.reduce((a, b) => a + b.paceSec, 0) / p2.length) : formatPace(avgPaceSec);
+
+      state.currentGpx = {
+        date: gpxDate,
+        distanceKm: Number(totalKm.toFixed(2)),
+        durationSec,
+        durationFormatted: formatDuration(durationSec),
+        avgPace: formatPace(avgPaceSec),
+        avgHr,
+        maxHr,
+        hrDriftPct,
+        elevGainM: Math.round(elevGain),
+        runWalkScore,
+        firstHalfPace,
+        secondHalfPace,
+        splits,
+        coords
+      };
+
+      renderGpxPreview(state.currentGpx);
+    }
+
+    function renderGpxPreview(m) {
+      document.getElementById("gpxResultSection").classList.remove("hidden");
+      document.getElementById("coachOutputCard").classList.add("hidden");
+      document.getElementById("gpxDateBadge").textContent = "Tarikh GPS: " + m.date;
+      document.getElementById("mDist").textContent = m.distanceKm + " km";
+      document.getElementById("mDur").textContent = m.durationFormatted;
+      document.getElementById("mPace").textContent = m.avgPace + "/km";
+      document.getElementById("mHr").textContent = m.avgHr ? (m.avgHr + " / " + m.maxHr) : "Tiada HR";
+      document.getElementById("mDrift").textContent = m.hrDriftPct != null ? ((m.hrDriftPct > 0 ? "+" : "") + m.hrDriftPct + "%") : "--";
+      document.getElementById("mRunWalk").textContent = m.runWalkScore;
+
+      // Render splits
+      const tbl = m.splits.map(sp => `
+        <div class="flex justify-between py-1 border-b border-slate-800/70 text-slate-300">
+          <span>KM ${sp.km}</span>
+          <span class="font-semibold text-emerald-400">${sp.pace}/km</span>
+          <span class="text-slate-400">${sp.hr ? sp.hr + ' bpm' : '-'}</span>
+        </div>`).join("");
+      document.getElementById("splitsTableWrap").innerHTML = tbl || "<div class='text-slate-500'>Jarak bawah 1 km</div>";
+
+      // Render Leaflet Map
+      setTimeout(() => {
+        if (!leafletMap) {
+          leafletMap = L.map("map", { zoomControl: false });
+          L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+            attribution: "© OpenStreetMap"
+          }).addTo(leafletMap);
+        }
+        if (leafletTrack) leafletMap.removeLayer(leafletTrack);
+        if (m.coords && m.coords.length > 1) {
+          leafletTrack = L.polyline(m.coords, { color: "#10b981", weight: 4 }).addTo(leafletMap);
+          leafletMap.fitBounds(leafletTrack.getBounds(), { padding: [18, 18] });
+        }
+        leafletMap.invalidateSize();
+      }, 100);
+    }
+
+    // Penjana GPX sampel untuk ujian segera
+    function loadSampleGpx(kind) {
+      let dateIso = "2027-01-31T20:30:00Z";
+      let totalKm = 18.0;
+      let basePaceSec = 520; // ~8:40/km
+      let baseHr = 144;
+
+      if (kind === "peak30") {
+        dateIso = "2027-03-28T06:15:00Z";
+        totalKm = 30.1;
+        basePaceSec = 545; // ~9:05/km
+        baseHr = 148;
+      } else if (kind === "extra") {
+        dateIso = "2027-01-09T07:00:00Z"; // Sabtu 9 Jan — tiada dalam jadual asal!
+        totalKm = 4.5;
+        basePaceSec = 510;
+        baseHr = 138;
+      }
+
+      const startTime = new Date(dateIso).getTime();
+      let lat = 3.1579, lon = 101.7116; // KLCC loop simulation
+      const steps = Math.round(totalKm * 12); // ~1 titik setiap 83m
+      const stepKm = totalKm / steps;
+      let elapsedSec = 0;
+      let trkpts = [];
+
+      for (let i = 0; i <= steps; i++) {
+        const angle = (i / 24) * 2 * Math.PI;
+        const curLat = lat + 0.008 * Math.sin(angle) + (i * 0.00002);
+        const curLon = lon + 0.008 * Math.cos(angle);
+        const cycleMin = (elapsedSec / 60) % 6;
+        const isWalk = cycleMin >= 5.0; // 5 min lari, 1 min jalan
+        const fatigue = 1 + (i / steps) * 0.07;
+        const curPaceSec = (isWalk ? 760 : basePaceSec * 0.93) * fatigue;
+        const hr = Math.round((isWalk ? baseHr - 8 : baseHr) * fatigue);
+        const tIso = new Date(startTime + elapsedSec * 1000).toISOString();
+        trkpts.push(`<trkpt lat="${curLat.toFixed(6)}" lon="${curLon.toFixed(6)}"><ele>${(35 + 4 * Math.sin(i / 5)).toFixed(1)}</ele><time>${tIso}</time><extensions><hr>${hr}</hr></extensions></trkpt>`);
+        elapsedSec += stepKm * curPaceSec;
+      }
+
+      const xml = `<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1"><trk><name>Sampel FM2027</name><trkseg>${trkpts.join("")}</trkseg></trk></gpx>`;
+      document.getElementById("gpxFileName").textContent = "Sampel dimuatkan: " + kind.toUpperCase();
+      parseGpxXml(xml);
+    }
+
+    function buildLocalCoachText(session, m) {
+      const lines = [];
+      lines.push(`1. Pencapaian vs Sasaran Jadual: Anda menamatkan ${m.distanceKm} km (${m.durationFormatted}) bagi sesi ${session.type} (${session.labelDate}, sasaran: ${session.target}).${session.isCustom ? " Sesi ini ditambah sebagai Hari Larian Tambahan—pastikan intensiti kekal ringan supaya kaki segar untuk Long Run hujung minggu." : ""}`);
+      lines.push(`2. Disiplin Pace & Run-Walk 5:1: Purata pace ${m.avgPace}/km (Separuh 1: ${m.firstHalfPace}/km → Separuh 2: ${m.secondHalfPace}/km) berada jauh di dalam zon selamat COT 8 jam (~11:22/km). Status 5:1: ${m.runWalkScore}.`);
+      if (m.avgHr) {
+        const driftMsg = (m.hrDriftPct != null && m.hrDriftPct > 8)
+          ? `HR Drift +${m.hrDriftPct}% menunjukkan jantung bekerja lebih keras di penghujung larian—tingkatkan pengambilan air & elektrolit setiap 20–30 minit.`
+          : `HR Drift ${m.hrDriftPct != null ? m.hrDriftPct + '%' : 'stabil'} menunjukkan kawalan effort aerobik yang sangat baik.`;
+        lines.push(`3. Kawalan Effort & Fueling: Purata HR ${m.avgHr} bpm (Max ${m.maxHr} bpm). ${driftMsg}`);
+      } else {
+        lines.push(`3. Kawalan Effort: Tiada data HR dalam GPX—gunakan ujian perbualan (boleh bercakap ayat penuh) sebagai penanda aras.`);
+      }
+      lines.push(`4. Tindakan Seterusnya: Rehatkan kaki, ambil protein & elektrolit pemulihan, dan kekalkan disiplin berjalan 1 minit sejak kilometer pertama pada sesi berikutnya.`);
+      return lines.join("\n\n");
+    }
+
+    async function analyzeAndSaveCurrentGpx() {
+      if (!state.currentGpx) return;
+      const btn = document.getElementById("analyzeBtn");
+      btn.disabled = true;
+      btn.textContent = "Menganalisis & Menyimpan...";
+
+      const selVal = document.getElementById("gpxSessionSelect").value;
+      let session = null;
+
+      if (selVal === "__NEW_DATE__") {
+        const cDate = document.getElementById("gpxCustomDate").value || state.currentGpx.date;
+        const cType = document.getElementById("gpxCustomType").value;
+        const ph = detectPhaseForDate(cDate);
+        session = {
+          id: "custom-" + cDate + "-" + Date.now().toString().slice(-4),
+          date: cDate,
+          labelDate: formatLabelDate(cDate),
+          phase: ph.phase,
+          phaseName: ph.phaseName,
+          type: cType,
+          target: state.currentGpx.distanceKm + " km",
+          targetKm: state.currentGpx.distanceKm,
+          isLongRun: state.currentGpx.distanceKm >= 12,
+          isCustom: true,
+          done: true
+        };
+        state.plan.push(session);
+        state.plan.sort((a, b) => a.date.localeCompare(b.date));
+      } else {
+        session = state.plan.find(s => s.id === selVal);
+        if (session) session.done = true;
+      }
+
+      let coachText = "";
+      let sourceLabel = "Analisis Lokal (Offline)";
+
+      if (state.gasUrl) {
+        try {
+          const res = await callGasPost({
+            action: "analyzeAndSaveGpx",
+            session: session,
+            metrics: Object.assign({}, state.currentGpx, { coords: undefined })
+          });
+          if (res && res.ok && res.coachAnalysis) {
+            coachText = res.coachAnalysis;
+            sourceLabel = "Gemini AI • Disimpan ke Google Sheets";
+          }
+        } catch (_) {}
+      }
+
+      if (!coachText) {
+        coachText = buildLocalCoachText(session, state.currentGpx);
+      }
+
+      state.logs[session.id] = Object.assign({}, state.currentGpx, {
+        coords: undefined,
+        sessionId: session.id,
+        coachAnalysis: coachText
+      });
+
+      persistLocal();
+      renderAll();
+      document.getElementById("gpxSessionSelect").value = session.id;
+      onGpxSessionSelectChange();
+
+      document.getElementById("coachSourceBadge").textContent = sourceLabel;
+      document.getElementById("coachOutputText").textContent = coachText;
+      document.getElementById("coachOutputCard").classList.remove("hidden");
+
+      btn.disabled = false;
+      btn.textContent = "Analisis Bersama AI Coach & Simpan ke Cloud";
+    }
+
+    window.addEventListener("DOMContentLoaded", initApp);
+  </script>
+</body>
+</html>
